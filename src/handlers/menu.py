@@ -26,7 +26,7 @@ from src.states import StateMenu
 from src.utils import get_ten_profiles
 router = Router()
 router.message.middleware(UserIdMiddleware())
-router.message.middleware(LoggingMiddleware())
+# router.message.middleware(LoggingMiddleware())
 
 
 @router.message(StateMenu.menu)

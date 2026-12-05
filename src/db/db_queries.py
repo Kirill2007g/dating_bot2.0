@@ -181,6 +181,20 @@ class UserQueries:
         user = await UserQueries.get_profile(tg_id)
         return user.id if user else None
 
+    @classmethod
+    async def delete_self(cls, tg_id: int) -> bool:
+        try:
+            async with async_session() as session:
+                request = delete(User).where(User.tg_id == tg_id)
+                await session.execute(request)
+                await session.commit()
+                return True
+        except Exception as e:
+            await session.rollback()
+            print(f"Ошибка при обновлении пользователя {tg_id} в БД: {e}")
+            return False
+        
+
 
 
 

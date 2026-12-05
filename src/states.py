@@ -1,6 +1,7 @@
 from aiogram.fsm.state import StatesGroup, State
 
 class StateRegistration(StatesGroup):
+    confirmation_registration = State()
     name = State()
     age = State()
     gender = State()

@@ -44,8 +44,8 @@ class IsValidGender(BaseFilter): #Парни, Девушки, Без разни�
         return callback_query.data in available_options
 
 
-
-r = aioredis.Redis(host="localhost", port=6379, decode_responses=True)
+redis_url = settings.redis_url.get_secret_value()
+r = aioredis.Redis.from_url(redis_url, decode_responses=True)
 class IsValidCity(BaseFilter):
     """Проверка города на валидность,
     1. Смотрим в кеше(Redis)
@@ -193,11 +193,14 @@ class UserIdMiddleware(BaseMiddleware):
         data["tg_user_id"] = user.id
         return await handler(event, data)
 
+
 async def media_list(profile_media):
     return [
             {"type": m.media_type.value, "file_id": m.file_id}
             for m in profile_media
         ]
+
+
 class IsSingleEdit(BaseFilter):
     async def __call__(self, event: TelegramObject, state: FSMContext) -> bool:
         data = await state.get_data()
@@ -230,7 +233,7 @@ logger = logging.getLogger("LoggingMiddleware")
 logger.setLevel(logging.DEBUG)
 
 file_handler = logging.FileHandler(
-    "/media/sf_Data/Dev/Projects/logs.txt", encoding="utf-8", mode="a"
+    "D:\Data\Dev\Projects\logs.txt", encoding="utf-8", mode="a"
 )
 file_handler.setLevel(logging.DEBUG)
 file_handler.setFormatter(JSONFormatter())

@@ -2,7 +2,7 @@ from src.db.models import MediaType
 from src.states import State, StateMenu, StateRegistration
 from src.keyboards import ( choose_gender, choose_looking_for,
                                     anketa_kb, settings_kb, menu_kb)
-_messages: dict[int, list[int]] = {}
+
 
 
 FIELD_PROMPTS: dict[str, str] = {

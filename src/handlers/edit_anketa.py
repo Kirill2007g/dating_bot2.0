@@ -9,7 +9,7 @@ from src.db.db_queries import UserQueries
 from src.keyboards import menu_kb
 router = Router()
 router_media = Router()
-router.message.middleware(LoggingMiddleware())
+# router.message.middleware(LoggingMiddleware())
 router.message.middleware(UserIdMiddleware())
 router_media.message.middleware(AlbumMiddleware())
 
