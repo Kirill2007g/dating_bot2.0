@@ -18,9 +18,7 @@ from src.keyboards import (
     check_profiles_kb,
     menu_kb,
     settings_kb,
-    settings_kb_language,
-    settings_kb_premium,
-    zzz_kb,
+
 )
 from src.states import StateMenu
 from src.utils import get_ten_profiles
@@ -82,10 +80,9 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
 
     if message.text == "Настройки":
         await message.answer(
-        "1. Изменить язык\n"
-        "2. Купить Премиум\n"
-        "3. Написать в поддержку\n"
-        "4. Назад\n", reply_markup=settings_kb)
+        "1. Купить Премиум\n"
+        "2. Написать в поддержку\n"
+        "3. Назад\n", reply_markup=settings_kb)
         await state.set_state(StateMenu.settings)
 
     if message.text == "Заполнить анкету заново":

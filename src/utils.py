@@ -61,45 +61,7 @@ async def add_reaction(from_user_id, to_user_id, reaction, message: str | None =
     await add_to_seen_ids_table(user_tg_id=from_user_id, viewed_profile_id=to_user_id)
 
 
-# async def get_next_profile(tg_id, ten_users_list):
-#     if ten_users_list != []:
-#         users, profiles = await get_ten_profiles(tg_id=tg_id)
-#         if not profiles:
-#             return [], [], [], None
-#         user = profiles[0]
-#         user_media = user.media if hasattr(user, 'media') else None
-#         if user_media:
-#             _media_list = await media_list(user_media)
-#             media_group = build_media_group(_media_list)
-#             if media_group:
-#                 users.pop(0)
-#                 profiles.pop(0)
-#                 return users, profiles, media_group, user
-#         users.pop(0)
-#         profiles.pop(0)
-#         return users, profiles, [], user
 
-
-#     return ten_users_list, [], [], None
-
-async def get_next_profile(tg_id: int, profiles: list):
-    if tg_id is None:
-        return False
-    if profiles != [] :
-        ten_users, profiles_ = await get_ten_profiles(tg_id=tg_id)
-        if not profiles_:
-            return False
-    user = profiles_[0]
-    print(f" users: {ten_users} \n profiles: {profiles} \n user: {user}")
-    user_media = user.media if hasattr(user, 'media') else None
-    if user_media:
-        _media_list = await media_list(user_media)
-        media_group = build_media_group(_media_list)
-        if media_group:
-            profiles_.pop(0)
-            ten_users.pop(0)
-
-    return media_group, user, ten_users
 
 async def add_reaction_get_profile(message: Message, state: FSMContext, reaction_type: str, tg_id: int, message_for_user: Optional[str] = None):
     data = await state.get_data()

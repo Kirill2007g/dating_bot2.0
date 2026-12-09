@@ -61,6 +61,7 @@ class User(Base):
         # order_by="UserMedia.position",
         cascade="all, delete-orphan",
     )
+    premium_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     #show age city looking_for tg_id
     @property
     def show_aclt(self):

@@ -67,13 +67,22 @@ anketa_kb = make_keyboard_repr(
 
 
 settings_kb = make_keyboard_repr(
-    ["Изменить язык", "Купить Премиум", "Написать в поддержку", "Назад"],
+    ["Купить Премиум", "Написать в поддержку", "Назад"],
     adjust=(3, 1)
 )
 settings_kb_premium = make_keyboard_repr(
     ["2 дні • ⭐️ 150", "10 днів • ⭐️ 350",
      "30 днів • ⭐️ 500", "90 днів • ⭐️ 1000",
      "Назад"], adjust=(1, 1, 1, 1, 1))
-settings_kb_language = make_keyboard_repr(
-    ["Русский", "English", "Українська", "Назад"], adjust=(4, 1))
 
+PREMIUM_PLANS = {
+    "2 дні • ⭐ 150": (2, 150),
+    "10 днів • ⭐ 350": (10, 350),
+    "30 днів • ⭐ 500": (30, 500),
+    "90 днів • ⭐ 1000": (90, 1000),
+}
+
+def get_premium_kb() -> ReplyKeyboardMarkup:
+    buttons = [[KeyboardButton(text=plan_text)] for plan_text in PREMIUM_PLANS.keys()]
+    buttons.append([KeyboardButton(text="⬅️ Назад")])
+    return ReplyKeyboardMarkup(keyboard=buttons, resize_keyboard=True)

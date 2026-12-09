@@ -19,6 +19,7 @@ class StateMenu(StatesGroup):
     check_profiles = State()
     settings = State()
     anketa = State()
+    waiting_for_message = State()
 
 
 class StateEdit(StatesGroup):
