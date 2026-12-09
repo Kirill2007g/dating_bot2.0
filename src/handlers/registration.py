@@ -2,7 +2,6 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
-from src.checksclasses.decorators import ask, clear, track_message
 from src.checksclasses.dictionaries import keyboards, prompts, saps, INVALID_TEXT
 from src.validation.validation import (
     AlbumMiddleware,
@@ -43,7 +42,6 @@ router.message.middleware(UserIdMiddleware())
 
 
 @router.message(CommandStart())
-@track_message
 async def command_start_handler(message: Message, state: FSMContext, tg_user_id: int):
     profile = await UserQueries.get_profile(tg_user_id)
     if profile:
@@ -78,7 +76,6 @@ async def delete_self_account(message: Message, state: FSMContext, tg_user_id: i
 
 
 @router.message(StateRegistration.confirmation_registration)
-@track_message
 async def start_registration(message: Message, state: FSMContext, bot: Bot):
     if message.text == "Заполнить анкету":
         bot_msg = await message.answer("Как тебя зовут?", reply_markup=ReplyKeyboardRemove())
@@ -90,14 +87,12 @@ async def start_registration(message: Message, state: FSMContext, bot: Bot):
 
 
 @router.message(StateRegistration.name, IsValidName())
-@track_message
 async def reg_name(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
 
     return await state.switch(message, next_state=StateRegistration.age, text="Сколько тебе лет?", tg_id=tg_user_id, name=message.text)
 
 
 @router.message(StateRegistration.age, IsValidAge())
-@track_message
 async def reg_age(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
     age_text = message.text
     if age_text is None:
@@ -107,7 +102,6 @@ async def reg_age(message: Message, state: FSMContext, bot: Bot, tg_user_id: int
 
 
 @router.callback_query(StateRegistration.gender, F.data.in_(['gender_male', 'gender_female']))
-@track_message
 async def reg_gender(callback_query: CallbackQuery, state: FSMContext, bot: Bot):
     if not await IsValidGender()(callback_query):
         message = callback_query.message
@@ -128,14 +122,12 @@ async def gender_wrong_input(message: Message):
 
 
 @router.message(StateRegistration.city, IsValidCity())
-@track_message
 async def reg_city(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
 
     return await state.switch(message, next_state=StateRegistration.description, text="Теперь напиши о себе", tg_id=tg_user_id, city=message.text)
 
 
 @router.message(StateRegistration.description)
-@track_message
 async def reg_description(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
     valid_description = await is_valid_description(message)
     if valid_description is False:
@@ -146,7 +138,6 @@ async def reg_description(message: Message, state: FSMContext, bot: Bot, tg_user
 
 
 @router.callback_query(StateRegistration.looking_for, F.data.in_(['looking_for_male', 'looking_for_female', 'looking_for_any']))
-@track_message
 async def reg_looking_for(callback_query: CallbackQuery, state: FSMContext, bot: Bot):
     if callback_query.message is None:
         return
@@ -162,7 +153,6 @@ async def looking_for_wrong_input(message: Message):
 
 
 @router.message(StateRegistration.media, F.photo | F.video | F.video_note)
-@track_message
 async def reg_media(message: Message, state: FSMContext, bot: Bot, user_media):
     if not user_media or message.from_user is None:
         return
@@ -170,10 +160,10 @@ async def reg_media(message: Message, state: FSMContext, bot: Bot, user_media):
     data = await state.get_data()
     profile_media = build_media_group(user_media)
     if profile_media:
-        bot_msg = await ask(message, "Вот как выглядит твоя анкета!", reply_markup=ReplyKeyboardRemove())
+        bot_msg = await message.answer("Вот как выглядит твоя анкета!", reply_markup=ReplyKeyboardRemove())
         bot_msg1 = await message.answer_media_group(profile_media)
-        bot_msg2 = await ask(message, f"{data.get('name')}, {data.get('age')}, {data['city']}\n{data['description']}")
-        bot_msg3 = await ask(message, "Все верно?", reply_markup=confirm_kb)
+        bot_msg2 = await message.answer(f"{data.get('name')}, {data.get('age')}, {data['city']}\n{data['description']}")
+        bot_msg3 = await message.answer("Все верно?", reply_markup=confirm_kb)
         await state.set_state(StateRegistration.confirm)
         return [bot_msg, bot_msg1, bot_msg2, bot_msg3]
 
@@ -182,7 +172,6 @@ async def media_wrong_input(message: Message):
     await message.answer("Отправьте фото/видео до 3 штук")
 
 @router.message(StateRegistration.confirm, F.text.in_({"Да", "Нет"}))
-@track_message
 async def reg_confirm(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     if message.text == "Да":

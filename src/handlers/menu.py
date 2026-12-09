@@ -41,9 +41,10 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
         await state.set_state(StateMenu.check_profiles)
         ten_users, profiles = await get_ten_profiles(tg_id=tg_user_id)
         if not profiles:
+            await message.answer("Пока нет доступных анкет, попробуйте позже")
             return
 
-
+        await message.answer("Вот анкеты, которые мы нашли для тебя:")
         user = profiles[0]
         user_media = user.media if hasattr(user, 'media') else None
         if user_media:
@@ -53,8 +54,9 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
                 await message.answer_media_group(media_group)
                 await message.answer(f"{user.name}, {user.age}, {user.city}\n{user.description}", reply_markup=check_profiles_kb)
                 ten_users.pop(0)
+                profiles.pop(0)
         user_id = await UserQueries.get_user_id(tg_id=tg_user_id)
-        await state.update_data(ten_users_list=ten_users, from_user_id=user_id, to_user_id=user.id, tg_id=tg_user_id)
+        await state.update_data(profiles=profiles, from_user_id=user_id, to_user_id=user.id, tg_id=tg_user_id)
         await add_to_seen_ids_table(user_tg_id=tg_user_id, viewed_profile_id=user.id)
         await state.set_state(StateMenu.check_profiles)
         return

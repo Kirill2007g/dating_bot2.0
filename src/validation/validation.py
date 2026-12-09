@@ -44,8 +44,8 @@ class IsValidGender(BaseFilter): #Парни, Девушки, Без разни�
         return callback_query.data in available_options
 
 
-redis_url = settings.redis_url.get_secret_value()
-r = aioredis.Redis.from_url(redis_url, decode_responses=True)
+
+r = aioredis.Redis.from_url(settings.redis_url, decode_responses=True)
 class IsValidCity(BaseFilter):
     """Проверка города на валидность,
     1. Смотрим в кеше(Redis)

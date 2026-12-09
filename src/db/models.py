@@ -32,6 +32,7 @@ class Cities(Base):
 class ReactionType(str, Enum):
     LIKE = "like"
     DISLIKE = "dislike"
+    LIKE_AND_MESSAGE = "like_and_message"
 
 class MediaType(Enum):
     PHOTO = "photo"

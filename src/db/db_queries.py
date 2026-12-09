@@ -8,7 +8,7 @@ from src.checksclasses.dictionaries import (ALLOWED_FIELDS, _MEDIA_TYPE_MAP,
                                             PROFILE_FIELDS, GENDER_MAP, GENDERS,
                                             )
 
-
+from src.config import settings
 
 class UserQueries:
     @classmethod
@@ -193,8 +193,6 @@ class UserQueries:
             await session.rollback()
             print(f"Ошибка при обновлении пользователя {tg_id} в БД: {e}")
             return False
-        
-
 
 
 
@@ -226,7 +224,7 @@ async def get_profiles_limit(age, city, looking_for, tg_id, seen_ids: list[int],
         return list(profiles)
 
 #604800 = 7 дней
-r = aioredis.Redis(host="localhost", port=6379, decode_responses=True)
+r = aioredis.Redis.from_url(settings.redis_url, decode_responses=True)
 async def add_to_seen_ids_table(user_tg_id: int, viewed_profile_id: int):
     redis_key = f"seen:{user_tg_id}"
     await r.sadd(redis_key, viewed_profile_id)
