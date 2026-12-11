@@ -21,7 +21,7 @@ from src.keyboards import (
 
 )
 from src.states import StateMenu
-from src.utils import get_ten_profiles
+from src.utils import get_ten_profiles, get_profiles_show_profiles
 router = Router()
 router.message.middleware(UserIdMiddleware())
 # router.message.middleware(LoggingMiddleware())
@@ -37,27 +37,7 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
 
 
         await state.set_state(StateMenu.check_profiles)
-        ten_users, profiles = await get_ten_profiles(tg_id=tg_user_id)
-        if not profiles:
-            await message.answer("Пока нет доступных анкет, попробуйте позже")
-            return
-
-        await message.answer("Вот анкеты, которые мы нашли для тебя:")
-        user = profiles[0]
-        user_media = user.media if hasattr(user, 'media') else None
-        if user_media:
-            media_list_ = await media_list(user_media)
-            media_group = build_media_group(media_list_)
-            if media_group:
-                await message.answer_media_group(media_group)
-                await message.answer(f"{user.name}, {user.age}, {user.city}\n{user.description}", reply_markup=check_profiles_kb)
-                ten_users.pop(0)
-                profiles.pop(0)
-        user_id = await UserQueries.get_user_id(tg_id=tg_user_id)
-        await state.update_data(profiles=profiles, from_user_id=user_id, to_user_id=user.id, tg_id=tg_user_id)
-        await add_to_seen_ids_table(user_tg_id=tg_user_id, viewed_profile_id=user.id)
-        await state.set_state(StateMenu.check_profiles)
-        return
+        await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_user_id, change_state=True, update_data=True)
 
 
 

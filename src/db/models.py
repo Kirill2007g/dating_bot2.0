@@ -61,7 +61,7 @@ class User(Base):
         # order_by="UserMedia.position",
         cascade="all, delete-orphan",
     )
-    premium_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    premium_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #show age city looking_for tg_id
     @property
     def show_aclt(self):
@@ -129,3 +129,11 @@ class Action(Base):
     from_user: Mapped['User'] = relationship(foreign_keys=[from_user_id])
     to_user: Mapped['User'] = relationship(foreign_keys=[to_user_id])
 
+class Payment(Base):
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    charge_id: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

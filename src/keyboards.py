@@ -75,14 +75,7 @@ settings_kb_premium = make_keyboard_repr(
      "30 днів • ⭐️ 500", "90 днів • ⭐️ 1000",
      "Назад"], adjust=(1, 1, 1, 1, 1))
 
-PREMIUM_PLANS = {
-    "2 дні • ⭐ 150": (2, 150),
-    "10 днів • ⭐ 350": (10, 350),
-    "30 днів • ⭐ 500": (30, 500),
-    "90 днів • ⭐ 1000": (90, 1000),
-}
 
-def get_premium_kb() -> ReplyKeyboardMarkup:
-    buttons = [[KeyboardButton(text=plan_text)] for plan_text in PREMIUM_PLANS.keys()]
-    buttons.append([KeyboardButton(text="⬅️ Назад")])
-    return ReplyKeyboardMarkup(keyboard=buttons, resize_keyboard=True)
+premium_kb = make_keyboard_repr(
+    ["Тест • ⭐️ 1", "2 дня • ⭐ 150", "10 дней • ⭐ 350", "30 дней • ⭐ 500", "90 дней • ⭐ 1000"], adjust=(1, 1, 1, 1)
+)

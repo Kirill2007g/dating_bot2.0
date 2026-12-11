@@ -1,4 +1,6 @@
-from src.db.models import CityMapping, MediaType, User, Action, UserMedia
+from sqlalchemy.exc import IntegrityError
+
+from src.db.models import CityMapping , User, UserMedia, Payment
 from sqlalchemy import delete, func, select, insert, update
 from src.db.database import async_session
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -9,6 +11,7 @@ from src.checksclasses.dictionaries import (ALLOWED_FIELDS, _MEDIA_TYPE_MAP,
                                             )
 
 from src.config import settings
+from datetime import datetime, timedelta, timezone
 
 class UserQueries:
     @classmethod
@@ -194,6 +197,22 @@ class UserQueries:
             print(f"Ошибка при обновлении пользователя {tg_id} в БД: {e}")
             return False
 
+    @classmethod
+    async def grant_premium(cls, tg_id: int, days: int, charge_id: str, stars: int) -> datetime | None:
+        async with async_session() as session:
+            user = await session.scalar(select(User).where(User.tg_id == tg_id))
+            if user is None:
+                return None
+            session.add(Payment(charge_id=charge_id, user_id=user.id, stars=stars, days=days))
+            now = datetime.now(timezone.utc)
+            base = user.premium_until if user.premium_until and user.premium_until > now else now
+            user.premium_until = base + timedelta(days=days)
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                return None
+            return user.premium_until
 
 
 

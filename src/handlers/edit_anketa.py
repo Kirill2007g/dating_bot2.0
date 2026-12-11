@@ -1,6 +1,6 @@
 from aiogram import Router, F
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, ReplyKeyboardRemove
 
 from src.states import StateRegistration, StateEdit, StateMenu
 from src.checksclasses.dictionaries import ANKETA_ACTIONS, keyboards, prompts, STATE_TO_FIELD
@@ -20,15 +20,15 @@ async def handle_actions(message: Message, state: FSMContext):
         return
     if message.text == "Заполнить анкету заново":
         await state.set_state(StateRegistration.name)
-        await message.answer("Как тебя зовут?")
+        await message.answer("Как тебя зовут?", reply_markup=ReplyKeyboardRemove())
         return
     elif message.text == "Изменить 'Медиа'":
         await state.set_state(StateEdit.edit_media)
-        await message.answer("Отправь фото или видео до 3х штук")
+        await message.answer("Отправь фото или видео до 3х штук", reply_markup=ReplyKeyboardRemove())
         return
     elif message.text == "Изменить 'О себе'":
         await state.set_state(StateEdit.edit_description)
-        await message.answer("Отправьте новое описание о себе")
+        await message.answer("Отправьте новое описание о себе", reply_markup=ReplyKeyboardRemove())
         return
     state_ = ANKETA_ACTIONS[message.text]
     await message.answer(prompts.get(state_, "Не нашли промпт"))
@@ -36,7 +36,8 @@ async def handle_actions(message: Message, state: FSMContext):
         return
     await state.update_data(tg_id=message.from_user.id, new_state=state_)
     await state.set_state(StateEdit.edit_anketa)
-    keyboard_ = keyboards.get(state_, None)
+    keyboard_ = keyboards.get(state_, 
+    ReplyKeyboardRemove())
     if keyboard_ is not None:
          await message.answer(prompts.get(state_, "Не нашли промпт"), reply_markup=keyboard_)
 
@@ -80,3 +81,13 @@ async def edit_description(message: Message, state: FSMContext):
     await UserQueries.update_value(tg_id=message.from_user.id, field="description", value=value)
     await message.answer("Успешно обновили значение", reply_markup=menu_kb)
     await state.set_state(StateMenu.menu)
+
+@router.message(StateMenu.anketa, F.text == "Назад")
+async def cmd_back(message: Message, state: FSMContext):
+    await state.set_state(StateMenu.menu)
+    await message.answer("Вы вернулись в главное меню.", reply_markup=menu_kb)
+    await message.answer(
+                "1. Смотреть анкеты\n" 
+                "2. Мой профиль\n" 
+                "3. Настройки\n" 
+                "4. Заполнить анкету заново\n")
