@@ -30,6 +30,7 @@ from src.keyboards import (
     confirm_kb,
     menu_kb,
     start_markup,
+    skip_kb
 )
 from src.states import StateMenu, StateRegistration, StateEdit
 
@@ -124,7 +125,7 @@ async def gender_wrong_input(message: Message):
 @router.message(StateRegistration.city, IsValidCity())
 async def reg_city(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
 
-    return await state.switch(message, next_state=StateRegistration.description, text="Теперь напиши о себе", tg_id=tg_user_id, city=message.text)
+    return await state.switch(message, next_state=StateRegistration.description, text="Теперь напиши о себе", tg_id=tg_user_id, city=message.text, reply_markup=skip_kb)
 
 
 @router.message(StateRegistration.description)

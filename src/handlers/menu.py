@@ -21,7 +21,7 @@ from src.keyboards import (
 
 )
 from src.states import StateMenu
-from src.utils import get_ten_profiles, get_profiles_show_profiles
+from src.utils import get_ten_profiles, get_profiles_show_profiles, get_to_userid
 router = Router()
 router.message.middleware(UserIdMiddleware())
 # router.message.middleware(LoggingMiddleware())
@@ -34,13 +34,9 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
 
 
     if message.text == "Смотреть анкеты":
-
-
         await state.set_state(StateMenu.check_profiles)
-        await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_user_id, change_state=True, update_data=True)
-
-
-
+        to_user_id, profiles = await get_to_userid(tg_user_id=tg_user_id)
+        await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_user_id, to_user_id=to_user_id, profiles=profiles, change_state=True, update_data=True)
 
 
 
@@ -58,12 +54,14 @@ async def menu(message: Message, state: FSMContext, tg_user_id: int):
             name, age, city, description = profile_text
             await message.answer(f"{name}, {age}, {city}\n{description}", reply_markup=menu_kb)
 
+
     if message.text == "Настройки":
         await message.answer(
         "1. Купить Премиум\n"
         "2. Написать в поддержку\n"
         "3. Назад\n", reply_markup=settings_kb)
         await state.set_state(StateMenu.settings)
+
 
     if message.text == "Заполнить анкету заново":
         await message.answer("Выберите одно из:", reply_markup=anketa_kb)

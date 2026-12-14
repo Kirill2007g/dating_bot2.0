@@ -79,3 +79,13 @@ settings_kb_premium = make_keyboard_repr(
 premium_kb = make_keyboard_repr(
     ["Тест • ⭐️ 1", "2 дня • ⭐ 150", "10 дней • ⭐ 350", "30 дней • ⭐ 500", "90 дней • ⭐ 1000"], adjust=(1, 1, 1, 1)
 )
+
+likes_prompt_kb = make_keyboard_inline(
+    ["1. Показать", "2. Я больше не хочу никого смотреть"],
+    callback_data=["likes:show", "likes:later"],
+    adjust=1,
+)
+
+likes_kb = make_keyboard_repr(["❤️", "👎", "💤"], adjust=3)
+
+skip_kb = make_keyboard_repr(["Пропустить"], adjust=1)

@@ -33,26 +33,20 @@ async def custom_switch(
 FSMContext.switch = custom_switch
 
 
-async def get_ten_profiles(tg_id) -> tuple[list, list]:
+async def get_ten_profiles(tg_id) -> list:
     user_profile = await UserQueries.get_profile(tg_id=tg_id)
     if user_profile is None:
-        return [], []
+        return []
     user_aclt = await UserQueries.get_profile_aclt(user_profile.tg_id)
     if user_aclt is None:
-        return [], []
+        return []
     fields = {key: value for key, value in user_aclt.items()}
     seen_ids = await get_all_seen_ids(user_tg_id=tg_id)
     profiles = await get_profiles_limit(**fields, seen_ids=seen_ids)
     if not profiles:
-        return [], []
-    ten_users = []
-    for user in profiles:
-        if user is None:
-            continue
-        ten_users.append({user.id: {'name': user.name, 'age': user.age, 'city': user.city,
-                                                'description': user.description}})
+        return []
     valid_profiles = [user for user in profiles if user is not None]
-    return ten_users, valid_profiles
+    return valid_profiles
 
 async def add_reaction(from_user_id, to_user_id, reaction, message: str | None = None):
     if message is None:
@@ -62,8 +56,8 @@ async def add_reaction(from_user_id, to_user_id, reaction, message: str | None =
     await add_to_seen_ids_table(user_tg_id=from_user_id, viewed_profile_id=to_user_id)
 
 
-async def get_profiles_show_profiles(message: Message, state:FSMContext, tg_user_id: int, change_state: bool = False, update_data: bool = False):
-    _, profiles = await get_ten_profiles(tg_id=tg_user_id)
+async def get_profiles_show_profiles(message: Message, state:FSMContext, tg_user_id: int, profiles: list, to_user_id: int, change_state: bool = False, update_data: bool = False):
+    # profiles = await get_ten_profiles(tg_id=tg_user_id)
     if not profiles:
         await message.answer("Пока нет доступных анкет, попробуйте позже")
         if change_state:
@@ -82,14 +76,25 @@ async def get_profiles_show_profiles(message: Message, state:FSMContext, tg_user
             profiles.pop(0)
     user_id = await UserQueries.get_user_id(tg_id=tg_user_id)
     if update_data:
-        await state.update_data(profiles=profiles, from_user_id=user_id, to_user_id=user.id, tg_id=tg_user_id)
-    await add_to_seen_ids_table(user_tg_id=tg_user_id, viewed_profile_id=user.id)
+        await state.update_data(profiles=profiles, from_user_id=user_id, to_user_id=to_user_id, tg_id=tg_user_id)
+    await add_to_seen_ids_table(user_tg_id=tg_user_id, viewed_profile_id=to_user_id)
+    
+    
 
-async def add_reaction_get_profile(message: Message, state: FSMContext, reaction_type: str, tg_id: int, message_for_user: Optional[str] = None):
+async def get_to_userid(tg_user_id: int) -> tuple[int, list]:
+    profiles = await get_ten_profiles(tg_id=tg_user_id)
+    if not profiles:
+        return False
+
+    user = profiles[0]
+    to_user_id = user.id
+    return to_user_id, profiles
+
+async def add_reaction_get_profile(message: Message, state: FSMContext, reaction_type: str, tg_id: int, to_user_id: int, profiles: list, message_for_user: Optional[str] = None):
     data = await state.get_data()
-    profiles = data.get("profiles", [])
+    # profiles = data.get("profiles", [])
     from_user_id = data.get("from_user_id")
-    to_user_id = data.get("to_user_id")
+    # to_user_id = data.get("to_user_id")
     tg_id = data.get("tg_id")
 
     if reaction_type == "like_and_message":
@@ -106,5 +111,5 @@ async def add_reaction_get_profile(message: Message, state: FSMContext, reaction
         to_user_id=to_user_id,
         reaction=reaction_type,
     )
-    await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_id)
-  
+    await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_id, to_user_id=to_user_id, profiles=profiles)
+    

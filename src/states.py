@@ -20,19 +20,11 @@ class StateMenu(StatesGroup):
     settings = State()
     anketa = State()
     waiting_for_message = State()
-
+    check_likes = State()
 
 class StateEdit(StatesGroup):
     edit_anketa = State()
     edit_media = State()
     edit_description = State()
 
-class StateSettings(StatesGroup):
-    pass
 
-#StateMenu
-# menu ->Смотреть анкеты, мой профиль, настройки, заполнить анкету заново
-#check_profiles, my_profile, settings, edit_anketa
-#для check_profiles отдельный роутер сделать вообще лучше всего будет
-#settings отдельный роутер тоже мб сделать чекну
-#edit anketa аналогично еще роутер
