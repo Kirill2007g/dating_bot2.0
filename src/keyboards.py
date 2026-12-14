@@ -89,3 +89,5 @@ likes_prompt_kb = make_keyboard_inline(
 likes_kb = make_keyboard_repr(["❤️", "👎", "💤"], adjust=3)
 
 skip_kb = make_keyboard_repr(["Пропустить"], adjust=1)
+
+cancel_kb = make_keyboard_repr(["Отмена"])

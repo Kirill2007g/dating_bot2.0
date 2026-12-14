@@ -1,4 +1,4 @@
-from aiogram import F, Router
+from aiogram import F, Router, Bot
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
@@ -20,24 +20,24 @@ from src.keyboards import (
     settings_kb,
 
 )
+
 from src.states import StateMenu
-from src.utils import get_ten_profiles, get_profiles_show_profiles, get_to_userid
+from src.utils import next_profile
 router = Router()
 router.message.middleware(UserIdMiddleware())
 # router.message.middleware(LoggingMiddleware())
 
 
 @router.message(StateMenu.menu)
-async def menu(message: Message, state: FSMContext, tg_user_id: int):
+async def menu(message: Message, state: FSMContext, tg_user_id: int, bot: Bot):
     if not message.text:
         return
 
 
     if message.text == "Смотреть анкеты":
         await state.set_state(StateMenu.check_profiles)
-        to_user_id, profiles = await get_to_userid(tg_user_id=tg_user_id)
-        await get_profiles_show_profiles(message=message, state=state, tg_user_id=tg_user_id, to_user_id=to_user_id, profiles=profiles, change_state=True, update_data=True)
-
+        await state.update_data(queue=[])
+        await next_profile(message, state, bot, tg_user_id)  
 
 
     if message.text == "Мой профиль":

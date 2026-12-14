@@ -12,6 +12,9 @@ from src.checksclasses.dictionaries import (ALLOWED_FIELDS, _MEDIA_TYPE_MAP,
 
 from src.config import settings
 from datetime import datetime, timedelta, timezone
+from sqlalchemy import or_, case, exists
+from src.db.models import Action
+
 
 class UserQueries:
     @classmethod
@@ -214,33 +217,39 @@ class UserQueries:
                 return None
             return user.premium_until
 
+        
+    @classmethod
+    async def get_by_id(cls, user_id: int) -> User | None:
+        async with async_session() as session:
+            return await session.scalar(
+                select(User).where(User.id == user_id).options(selectinload(User.media))
+            )
 
 
-async def get_profiles_limit(age, city, looking_for, tg_id, seen_ids: list[int], limit: int=10) -> list[User]:
-    age = int(age)
-    city = city.strip()
-    looking_for = looking_for.strip()
-    tg_id = int(tg_id)
-    if looking_for not in GENDERS:
-        print(f"looking_for не в gender_map {looking_for}")
-        return []
-    looking_for_gender = GENDER_MAP[looking_for]
-    age_range = range(age-2, age+3)
+
+
+async def get_profiles_limit(me: User, limit: int = 10) -> list[User]:
+    now = datetime.now(timezone.utc)
+    my_gender_key = "looking_for_" + me.gender.removeprefix("gender_")
+    reacted = exists().where(Action.from_user_id == me.id, Action.to_user_id == User.id)
+    conds = [
+        User.id != me.id,
+        ~reacted,
+        User.city == me.city,
+        User.age.between(me.age - 2, me.age + 2),
+        or_(User.looking_for == "looking_for_any", User.looking_for == my_gender_key),
+    ]
+    wanted = GENDER_MAP.get(me.looking_for)       
+    if wanted:
+        conds.append(User.gender == wanted)
+    stmt = (
+        select(User).where(*conds).options(selectinload(User.media))
+        .order_by(case((User.premium_until > now, 1), else_=0).desc(),   
+                  func.abs(User.age - me.age), User.rating.desc())
+        .limit(limit)
+    )
     async with async_session() as session:
-        query = (
-            select(User)
-            .where(
-                User.tg_id != tg_id,
-                User.id.not_in(seen_ids),
-                User.city == city,
-                User.gender == looking_for_gender,
-                User.age.in_(age_range))
-            .options(selectinload(User.media))
-        )   .order_by(func.abs(User.age-age),
-            User.rating.desc()).limit(limit)
-        result = await session.execute(query)
-        profiles = result.scalars().all()
-        return list(profiles)
+        return list((await session.scalars(stmt)).all())
 
 #604800 = 7 дней
 r = aioredis.Redis.from_url(settings.redis_url, decode_responses=True)

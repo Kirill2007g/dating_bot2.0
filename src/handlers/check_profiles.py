@@ -1,69 +1,49 @@
 from aiogram import Bot, Router, F
-from src.states import StateMenu
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
-from src.utils import add_reaction_get_profile, get_to_userid
-from src.keyboards import menu_kb
-from src.validation.validation import UserIdMiddleware
+from src.states import StateMenu
+from src.db.models import ReactionType
+from src.db.db_queries import UserQueries
+from src.utils import next_profile, process_reaction
+from src.keyboards import check_profiles_kb, cancel_kb, menu_kb
+from src.validation.validation import UserIdMiddleware, clean_text
 
 router = Router()
-
 router.message.middleware(UserIdMiddleware())
 
-
-
-
-
-@router.message(StateMenu.check_profiles, F.text == "❤️")
-async def cmd_like(message: Message, state: FSMContext, tg_user_id: int, bot: Bot):
-    to_user_id, profiles = await get_to_userid(tg_user_id=tg_user_id)
-    await add_reaction_get_profile(
-        message=message,
-        state=state,
-        tg_id=tg_user_id,
-        to_user_id=to_user_id,
-        profiles=profiles,
-        reaction_type="like")
-    bot.send_message(chat_id=to_user_id, text="Ты понравился кому-то")
-
-@router.message(StateMenu.check_profiles, F.text == "👎")
-async def cmd_dislike(message: Message, state: FSMContext, tg_user_id: int):
-    to_user_id, profiles = await get_to_userid(tg_user_id=tg_user_id)
-    await add_reaction_get_profile(
-        message=message,
-        state=state,
-        tg_id=tg_user_id,
-        to_user_id=to_user_id,
-        profiles=profiles,
-        reaction_type="dislike")
-
+@router.message(StateMenu.check_profiles, F.text.in_({"❤️", "👎"}))
+async def react(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
+    target = (await state.get_data()).get("current_id")
+    me = await UserQueries.get_user_id(tg_user_id)
+    if target and me:
+        reaction = ReactionType.LIKE if message.text == "❤️" else ReactionType.DISLIKE
+        await process_reaction(bot, me, target, reaction)
+    await next_profile(message, state, bot, tg_user_id)
 
 @router.message(StateMenu.check_profiles, F.text == "💌")
-async def cmd_like_and_message(message: Message, state: FSMContext, tg_user_id: int):
+async def ask_message(message: Message, state: FSMContext):
     await state.set_state(StateMenu.waiting_for_message)
-    await message.answer("Введите сообщение, которое вы хотите отправить пользователю:")
-    
+    await message.answer("Напиши сообщение (до 500 символов)", reply_markup=cancel_kb)
 
 @router.message(StateMenu.waiting_for_message, F.text)
-async def process_message(message: Message, state: FSMContext, tg_user_id: int):
+async def send_with_message(message: Message, state: FSMContext, bot: Bot, tg_user_id: int):
+    if message.text == "Отмена":
+        await state.set_state(StateMenu.check_profiles)
+        await message.answer("Ок", reply_markup=check_profiles_kb)
+        return
+    text = await clean_text(message.text)
+    if not text or len(text) > 500:
+        await message.answer("Сообщение пустое или длиннее 500 символов")
+        return
+    target = (await state.get_data()).get("current_id")
+    me = await UserQueries.get_user_id(tg_user_id)
     await state.set_state(StateMenu.check_profiles)
-    await message.answer("Ваше сообщение отправлено вместе с лайком!")
-    to_user_id, profiles = await get_to_userid(tg_user_id=tg_user_id)
-    await add_reaction_get_profile(
-        message=message,
-        state=state,
-        tg_id=tg_user_id,
-        to_user_id=to_user_id,
-        profiles=profiles,
-        reaction_type="like_and_message",
-        message_for_user=message.text)
+    if target and me:
+        await process_reaction(bot, me, target, ReactionType.LIKE_AND_MESSAGE, text)
+        await message.answer("Лайк с сообщением отправлен 💌")
+    await next_profile(message, state, bot, tg_user_id)
 
 @router.message(StateMenu.check_profiles, F.text == "💤")
-async def cmd_sleep(message: Message, state: FSMContext, tg_user_id: int):
+async def sleep(message: Message, state: FSMContext):
     await state.set_state(StateMenu.menu)
     await message.answer("Вы вернулись в главное меню.", reply_markup=menu_kb)
-    await message.answer(
-            "1. Смотреть анкеты\n" 
-            "2. Мой профиль\n" 
-            "3. Настройки\n" 
-            "4. Заполнить анкету заново\n")
