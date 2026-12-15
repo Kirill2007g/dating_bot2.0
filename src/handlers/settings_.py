@@ -5,10 +5,14 @@ from aiogram import Router, F
 from aiogram.types import LabeledPrice, Message, PreCheckoutQuery
 from src.db.db_queries import UserQueries
 from src.states import StateMenu
-from src.keyboards import settings_kb, premium_kb, menu_kb
 from src.db.database import AsyncSession
 from src.validation.validation import UserIdMiddleware
-
+from aiogram.filters import Command
+from aiogram.types import ReplyKeyboardRemove
+from aiogram import Bot
+from src.config import settings
+from src.redis_client import r
+from src.keyboards import settings_keyboard, premium_kb, confirm_delete_kb, menu_kb
 
 router = Router()
 router.message.middleware(UserIdMiddleware())
@@ -80,7 +84,7 @@ async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery):
 
 
 @router.message(F.successful_payment)
-async def process_successful_payment(message: Message):
+async def process_successful_payment(message: Message, bot: Bot):
     payment = message.successful_payment
     _, days, stars = payment.invoice_payload.split(":")
 
@@ -97,8 +101,13 @@ async def process_successful_payment(message: Message):
     await message.answer(
         f"Поздравляем! Ваш Premium-статус активирован на {days} дней.\n"
         f"Действует до: {until.strftime('%d.%m.%Y %H:%M')} UTC",
-        reply_markup=settings_kb,
+        reply_markup=settings_keyboard(True),
     )
+    try:
+        await bot.send_message(settings.admin_id,
+        f"💰 Premium: tg_id {message.from_user.id}, {days} дн., ⭐{stars}")
+    except Exception:
+        pass
 
 @router.message(StateMenu.settings, F.text == "Написать в поддержку")
 async def settings_support(message, state: FSMContext):
@@ -121,3 +130,38 @@ async def settings_back(message, state: FSMContext):
                 "2. Мой профиль\n" 
                 "3. Настройки\n" 
                 "4. Заполнить анкету заново\n")
+
+@router.message(StateMenu.settings, F.text.in_({"⏸ Скрыть анкету", "▶️ Показать анкету"}))
+async def toggle_active(message: Message, tg_user_id: int):
+    active = message.text.startswith("▶️")
+    await UserQueries.set_active(tg_user_id, active)
+    await message.answer(
+        "Анкета снова в выдаче ✅" if active
+        else "Анкета скрыта: тебя не показывают другим. Накопленные лайки сохранятся.",
+        reply_markup=settings_keyboard(active))
+
+
+@router.message(StateMenu.settings, F.text == "🗑 Удалить анкету")
+@router.message(Command("delete"))
+async def ask_delete(message: Message, state: FSMContext, tg_user_id: int):
+    if await UserQueries.get_user_id(tg_user_id) is None:
+        await message.answer("У тебя нет анкеты.")
+        return
+    await state.set_state(StateMenu.confirm_delete)
+    await message.answer("Удалить анкету навсегда? Лайки, матчи и Premium-статус пропадут, "
+                         "восстановить нельзя.", reply_markup=confirm_delete_kb)
+
+
+@router.message(StateMenu.confirm_delete, F.text == "Да, удалить")
+async def do_delete(message: Message, state: FSMContext, tg_user_id: int):
+    await UserQueries.delete_self(tg_id=tg_user_id)
+    await r.delete(f"seen:{tg_user_id}")
+    await state.clear()
+    await message.answer("Анкета удалена. Чтобы создать новую, нажми /start",
+                         reply_markup=ReplyKeyboardRemove())
+
+
+@router.message(StateMenu.confirm_delete)
+async def cancel_delete(message: Message, state: FSMContext):
+    await state.set_state(StateMenu.menu)
+    await message.answer("Удаление отменено", reply_markup=menu_kb)

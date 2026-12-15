@@ -1,5 +1,7 @@
-from sqlalchemy import select, func
-from sqlalchemy.orm import aliased, joinedload, selectinload
+from datetime import datetime, timezone
+
+from sqlalchemy import case, select, func
+from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
 from src.db.models import Action, User, ReactionType
 from src.db.database import async_session
@@ -43,15 +45,19 @@ class ActionQueries:
     @classmethod
     async def count_pending_likes(cls, user_id: int) -> int:
         async with async_session() as session:
-            stmt = select(func.count()).select_from(Action).where(*_pending(user_id))
+            stmt = (select(func.count()).select_from(Action).join(Action.from_user)
+                    .where(*_pending(user_id), User.is_banned.is_(False)))
             return await session.scalar(stmt) or 0
 
     @classmethod
     async def get_next_pending_like(cls, user_id: int) -> Action | None:
+        now = datetime.now(timezone.utc)
         async with async_session() as session:
             stmt = (
-                select(Action).where(*_pending(user_id))
-                .options(joinedload(Action.from_user).selectinload(User.media))
-                .order_by(Action.created_at).limit(1)
+                select(Action).join(Action.from_user)
+                .where(*_pending(user_id), User.is_banned.is_(False))
+                .options(contains_eager(Action.from_user).selectinload(User.media))
+                .order_by(case((User.premium_until > now, 1), else_=0).desc(), Action.created_at)
+                .limit(1)
             )
             return (await session.execute(stmt)).scalar_one_or_none()

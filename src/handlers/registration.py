@@ -33,6 +33,7 @@ from src.keyboards import (
     skip_kb
 )
 from src.states import StateMenu, StateRegistration, StateEdit
+from src.utils import likes_gate
 
 router = Router()
 
@@ -60,20 +61,14 @@ async def command_start_handler(message: Message, state: FSMContext, tg_user_id:
                 profile_text = f"{name}, {age}, {city}\n{description}"
                 sent_msgs.append(await message.answer(str(profile_text) if profile else "Анкета пока недоступна.", reply_markup=menu_kb))
             await state.set_state(StateMenu.menu)
+            me = await UserQueries.get_profile(tg_user_id)
+            if me and not me.is_premium:
+                await likes_gate(message, state, me)
             return sent_msgs
     await state.clear()
     sent_msg = await message.answer("Привет я бот для поиска пары!\n", reply_markup=start_markup)
     await state.set_state(StateRegistration.confirmation_registration)
     return sent_msg
-
-@router.message(Command("delete"))
-async def delete_self_account(message: Message, state: FSMContext, tg_user_id: int):
-    deleted_account = await UserQueries.delete_self(tg_id=tg_user_id)
-    if delete_self_account:
-        await message.answer("True")
-    else:
-        await message.answer("False")
-
 
 
 @router.message(StateRegistration.confirmation_registration)

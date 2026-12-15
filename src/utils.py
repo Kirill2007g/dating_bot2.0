@@ -20,6 +20,14 @@ from src.db.db_queries import UserQueries, get_profiles_limit
 from src.db.actionqueries import ActionQueries
 from src.keyboards import check_profiles_kb, likes_prompt_kb, menu_kb
 from src.states import StateMenu
+from datetime import datetime, timezone
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.base import StorageKey
+from src.redis_client import r
+from src.keyboards import check_profiles_kb, likes_prompt_kb, menu_kb
+
+FREE_LIKES_PER_DAY = 30
+
 
 log = logging.getLogger(__name__)
 NOTIFY_ERRORS = (TelegramForbiddenError, TelegramBadRequest)   
@@ -34,8 +42,6 @@ async def custom_switch(
         reply_markup: Optional[InlineKeyboardMarkup | ReplyKeyboardMarkup] = None,
         **data
         ):
-    
-    await self.clear()
     if data:
         await self.update_data(**data)
 
@@ -45,9 +51,28 @@ async def custom_switch(
         await target.answer(text, reply_markup=reply_markup)
     if isinstance(event, CallbackQuery):
         await event.answer()
+
 FSMContext.switch = custom_switch
+async def like_limit_reached(tg_id: int) -> bool:
+    """Счётчик лайков за сутки (только для не-премиум). Вызывать перед лайком."""
+    key = f"likes:{tg_id}:{datetime.now(timezone.utc):%Y%m%d}"
+    n = await r.incr(key)
+    if n == 1:
+        await r.expire(key, 90_000)
+    return n > FREE_LIKES_PER_DAY
 
-
+async def likes_gate(message: Message, state: FSMContext, me: User) -> bool:
+    """True, если есть непросмотренные лайки: показали промпт, ленту не открываем."""
+    count = await ActionQueries.count_pending_likes(me.id)
+    if not count:
+        return False
+    await state.set_state(StateMenu.likes_prompt)
+    await message.answer(
+        f"❤️ Тебя лайкнули: {count}\n"
+        "Пока ты не посмотришь, кто это, лента анкет закрыта.",
+        reply_markup=likes_prompt_kb,
+    )
+    return True
 
 async def send_profile(bot: Bot, chat_id: int, user: User, reply_markup=None, extra: str = ""):
     pv = [m for m in user.media if m.media_type != MediaType.CIRCLE]
@@ -62,7 +87,8 @@ async def send_profile(bot: Bot, chat_id: int, user: User, reply_markup=None, ex
         await bot.send_media_group(chat_id, group)
     for m in circles:
         await bot.send_video_note(chat_id, m.file_id)
-    text = f"{escape(user.name)}, {user.age}, {escape(user.city)}\n{escape(user.description or '')}{extra}"
+    badge = "💎 " if user.is_premium else ""
+    text = f"{badge}{escape(user.name)}, {user.age}, {escape(user.city)}\n{escape(user.description or '')}{extra}"
     await bot.send_message(chat_id, text, reply_markup=reply_markup, parse_mode="HTML")
 
 
@@ -82,7 +108,7 @@ async def next_profile(message: Message, state: FSMContext, bot: Bot, tg_id: int
             if not queue:
                 break
         user = await UserQueries.get_by_id(queue.pop(0))
-        if user:
+        if user and user.is_active and not user.is_banned:
             await state.update_data(queue=queue, current_id=user.id)
             await send_profile(bot, tg_id, user, reply_markup=check_profiles_kb)
             return
@@ -111,9 +137,14 @@ async def notify_match(bot: Bot, a_id: int, b_id: int):
             log.info("match notify failed for %s", me.tg_id)
 
 
-async def notify_like(bot: Bot, to_user_id: int, with_message: bool):
+async def notify_like(bot: Bot, state: FSMContext, to_user_id: int, with_message: bool):
     user = await UserQueries.get_by_id(to_user_id)
-    if not user:
+    if not user or not user.is_active or user.is_banned:
+        return
+    ctx = FSMContext(storage=state.storage,
+                     key=StorageKey(bot_id=bot.id, chat_id=user.tg_id, user_id=user.tg_id))
+    # не прерываем регистрацию, редактирование, ввод сообщения и уже открытый список лайков
+    if await ctx.get_state() not in (None, StateMenu.menu.state, StateMenu.check_profiles.state):
         return
     count = await ActionQueries.count_pending_likes(to_user_id)
     text = f"❤️ Ты кому-то понравился(ась)! Новых лайков: {count}"
@@ -122,10 +153,11 @@ async def notify_like(bot: Bot, to_user_id: int, with_message: bool):
     try:
         await bot.send_message(user.tg_id, text, reply_markup=likes_prompt_kb)
     except NOTIFY_ERRORS:
-        log.info("like notify failed for %s", user.tg_id)
+        return
+    await ctx.set_state(StateMenu.likes_prompt)
 
 
-async def process_reaction(bot: Bot, from_id: int, to_id: int,
+async def process_reaction(bot: Bot, state: FSMContext, from_id: int, to_id: int,
                            reaction: ReactionType, text: str | None = None):
     created = await ActionQueries.add_action(from_id, to_id, reaction, text)
     if not created or reaction == ReactionType.DISLIKE:
@@ -133,4 +165,4 @@ async def process_reaction(bot: Bot, from_id: int, to_id: int,
     if await ActionQueries.has_like(to_id, from_id):
         await notify_match(bot, from_id, to_id)
     else:
-        await notify_like(bot, to_id, with_message=text is not None)
+        await notify_like(bot, state, to_id, with_message=text is not None)

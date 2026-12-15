@@ -1,17 +1,20 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum
 
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
     Numeric,
     String,
     UniqueConstraint,
+    false,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -62,7 +65,13 @@ class User(Base):
         cascade="all, delete-orphan",
     )
     premium_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     #show age city looking_for tg_id
+
+    @property
+    def is_premium(self) -> bool:
+        return self.premium_until is not None and self.premium_until > datetime.now(timezone.utc)
     @property
     def show_aclt(self):
         return {"age": self.age, "city": self.city, "looking_for": self.looking_for, "tg_id": self.tg_id}
@@ -91,6 +100,7 @@ class User(Base):
 
 
 class UserMedia(Base):
+
     __tablename__ = "user_media"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -125,7 +135,7 @@ class Action(Base):
     )
     reaction: Mapped[ReactionType] = mapped_column(nullable=False)
     message: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     from_user: Mapped['User'] = relationship(foreign_keys=[from_user_id])
     to_user: Mapped['User'] = relationship(foreign_keys=[to_user_id])
 
@@ -136,4 +146,13 @@ class Payment(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     stars: Mapped[int] = mapped_column(Integer, nullable=False)
     days: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+class Report(Base):
+    __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("from_user_id", "to_user_id", name="uq_report_pair"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    from_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

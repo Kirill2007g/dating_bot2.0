@@ -21,6 +21,9 @@ class StateMenu(StatesGroup):
     anketa = State()
     waiting_for_message = State()
     check_likes = State()
+    likes_prompt = State()
+    report_reason = State()
+    confirm_delete = State()
 
 class StateEdit(StatesGroup):
     edit_anketa = State()

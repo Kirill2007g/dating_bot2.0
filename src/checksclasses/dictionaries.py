@@ -1,8 +1,9 @@
 from src.db.models import MediaType
 from src.states import State, StateMenu, StateRegistration
 from src.keyboards import ( choose_gender, choose_looking_for,
-                                    anketa_kb, settings_kb, menu_kb)
-
+                                    anketa_kb, menu_kb, settings_keyboard)
+LIMIT_TEXT = ("Лимит лайков на сегодня исчерпан (30 в сутки) 😔\n"
+              "Premium снимает лимит. Можешь продолжить с 👎 или вернуться завтра.")
 
 
 FIELD_PROMPTS: dict[str, str] = {
@@ -65,7 +66,7 @@ saps: dict[State, State] = {
         StateRegistration.age: StateRegistration.name}
 keyboards = {
         StateMenu.anketa: anketa_kb,
-        StateMenu.settings: settings_kb,
+        StateMenu.settings: settings_keyboard(True),
         StateRegistration.gender: choose_gender,
         StateRegistration.looking_for: choose_looking_for,
         StateMenu.menu: menu_kb,

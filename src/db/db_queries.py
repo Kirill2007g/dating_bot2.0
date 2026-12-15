@@ -14,7 +14,7 @@ from src.config import settings
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import or_, case, exists
 from src.db.models import Action
-
+from src.redis_client import r
 
 class UserQueries:
     @classmethod
@@ -224,7 +224,23 @@ class UserQueries:
             return await session.scalar(
                 select(User).where(User.id == user_id).options(selectinload(User.media))
             )
+    @classmethod
+    async def set_active(cls, tg_id: int, active: bool):
+        async with async_session() as session:
+            await session.execute(update(User).where(User.tg_id == tg_id).values(is_active=active))
+            await session.commit()
 
+    @classmethod
+    async def set_banned(cls, tg_id: int, banned: bool) -> bool:
+        async with async_session() as session:
+            res = await session.execute(update(User).where(User.tg_id == tg_id).values(is_banned=banned))
+            await session.commit()
+            return res.rowcount > 0
+
+    @classmethod
+    async def banned_tg_ids(cls) -> list[int]:
+        async with async_session() as session:
+            return list((await session.scalars(select(User.tg_id).where(User.is_banned.is_(True)))).all())
 
 
 
@@ -238,6 +254,8 @@ async def get_profiles_limit(me: User, limit: int = 10) -> list[User]:
         User.city == me.city,
         User.age.between(me.age - 2, me.age + 2),
         or_(User.looking_for == "looking_for_any", User.looking_for == my_gender_key),
+        User.is_active.is_(True),
+        User.is_banned.is_(False),  
     ]
     wanted = GENDER_MAP.get(me.looking_for)       
     if wanted:
@@ -252,7 +270,8 @@ async def get_profiles_limit(me: User, limit: int = 10) -> list[User]:
         return list((await session.scalars(stmt)).all())
 
 #604800 = 7 дней
-r = aioredis.Redis.from_url(settings.redis_url, decode_responses=True)
+
+
 async def add_to_seen_ids_table(user_tg_id: int, viewed_profile_id: int):
     redis_key = f"seen:{user_tg_id}"
     await r.sadd(redis_key, viewed_profile_id)

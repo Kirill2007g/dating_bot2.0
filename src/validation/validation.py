@@ -4,7 +4,7 @@ import re
 from src.validation.text_filters import LINK_PATTERNS, SOCIAL_PATTERNS
 from collections.abc import Awaitable, Callable
 from typing import Any
-
+from src.redis_client import r
 from aiogram import BaseMiddleware
 from aiogram.filters import BaseFilter
 from aiogram.fsm.context import FSMContext
@@ -45,7 +45,7 @@ class IsValidGender(BaseFilter): #Парни, Девушки, Без разни�
 
 
 
-r = aioredis.Redis.from_url(settings.redis_url, decode_responses=True)
+
 class IsValidCity(BaseFilter):
     """Проверка города на валидность,
     1. Смотрим в кеше(Redis)

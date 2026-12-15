@@ -44,15 +44,8 @@ choose_looking_for = make_keyboard_inline(["Парни", "Девушки", "Бе
 
 confirm_kb = make_keyboard_repr(["Да", "Нет"], adjust=2)
 
-menu_kb = make_keyboard_repr(
-    ["Смотреть анкеты", "Мой профиль", "Настройки", "Заполнить анкету заново"],
-    adjust=(4, 1),
-    one_time=True,
-)
 
-check_profiles_kb = make_keyboard_repr (
-    ["❤️", "👎", "💌", "💤"], adjust=(4, 1)
-)
+
 zzz_kb = make_keyboard_repr(
     ['1🚀', '2', '3', '4'], adjust=(4, 1)
 )
@@ -66,28 +59,35 @@ anketa_kb = make_keyboard_repr(
 )
 
 
-settings_kb = make_keyboard_repr(
-    ["Купить Премиум", "Написать в поддержку", "Назад"],
-    adjust=(3, 1)
-)
-settings_kb_premium = make_keyboard_repr(
-    ["2 дні • ⭐️ 150", "10 днів • ⭐️ 350",
-     "30 днів • ⭐️ 500", "90 днів • ⭐️ 1000",
-     "Назад"], adjust=(1, 1, 1, 1, 1))
 
 
-premium_kb = make_keyboard_repr(
-    ["Тест • ⭐️ 1", "2 дня • ⭐ 150", "10 дней • ⭐ 350", "30 дней • ⭐ 500", "90 дней • ⭐ 1000"], adjust=(1, 1, 1, 1)
-)
 
-likes_prompt_kb = make_keyboard_inline(
-    ["1. Показать", "2. Я больше не хочу никого смотреть"],
-    callback_data=["likes:show", "likes:later"],
-    adjust=1,
-)
 
-likes_kb = make_keyboard_repr(["❤️", "👎", "💤"], adjust=3)
+
 
 skip_kb = make_keyboard_repr(["Пропустить"], adjust=1)
 
+
+
+check_profiles_kb = make_keyboard_repr(["❤️", "👎", "💌", "🚩", "💤"], adjust=5)
+likes_kb = make_keyboard_repr(["❤️", "👎", "🚩", "💤"], adjust=4)
+likes_prompt_kb = make_keyboard_repr(["👀 Показать", "🙈 Не сейчас"], adjust=2)   
 cancel_kb = make_keyboard_repr(["Отмена"])
+confirm_delete_kb = make_keyboard_repr(["Да, удалить", "Отмена"], adjust=2)
+report_kb = make_keyboard_repr(
+    ["🔞 Неприличное", "🤖 Спам / реклама", "🎭 Фейк", "👶 Несовершеннолетний", "Другое", "Отмена"], adjust=2)
+
+menu_kb = make_keyboard_repr(
+    ["Смотреть анкеты", "Мой профиль", "Настройки", "Заполнить анкету заново"],
+    adjust=2)                      
+
+premium_kb = make_keyboard_repr(
+    ["Тест • ⭐️ 1", "2 дня • ⭐ 150", "10 дней • ⭐ 350",
+     "30 дней • ⭐ 500", "90 дней • ⭐ 1000", "Назад"], adjust=1)
+
+def settings_keyboard(is_active: bool = True):
+    return make_keyboard_repr(
+        ["Купить Премиум",
+         "⏸ Скрыть анкету" if is_active else "▶️ Показать анкету",
+         "🗑 Удалить анкету", "Написать в поддержку", "Назад"],
+        adjust=2)

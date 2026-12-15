@@ -1,70 +1,49 @@
-from aiogram import F, Router, Bot
-from aiogram.fsm.context import FSMContext
+from aiogram import Bot, Router, F
 from aiogram.types import Message
-
-
-from src.validation.validation import (
-    UserIdMiddleware,
-    build_media_group,
-    media_list,
-    LoggingMiddleware
-)
-from src.db.db_queries import (
-    add_to_seen_ids_table,
-    UserQueries,
-)
-from src.keyboards import (
-    anketa_kb,
-    check_profiles_kb,
-    menu_kb,
-    settings_kb,
-
-)
-
+from aiogram.fsm.context import FSMContext
+from src.keyboards import menu_kb, anketa_kb, settings_keyboard
+from src.db.db_queries import UserQueries
+from src.keyboards import settings_keyboard
+from src.utils import next_profile, likes_gate
 from src.states import StateMenu
-from src.utils import next_profile
+from src.validation.validation import UserIdMiddleware, build_media_group, media_list
 router = Router()
 router.message.middleware(UserIdMiddleware())
-# router.message.middleware(LoggingMiddleware())
-
-
-@router.message(StateMenu.menu)
+@router.message(StateMenu.menu, ~F.text.startswith("/"))   # команды не глотаем
 async def menu(message: Message, state: FSMContext, tg_user_id: int, bot: Bot):
     if not message.text:
         return
-
+    me = await UserQueries.get_profile(tg_user_id)
+    me_media = await UserQueries.get_profile_media(tg_user_id)
+    if me is None:
+        return
 
     if message.text == "Смотреть анкеты":
+        if not me.is_active:
+            await message.answer("Твоя анкета скрыта. Включи её в «Настройках», чтобы смотреть других.")
+            return
+        if not me.is_premium and await likes_gate(message, state, me):
+            return
         await state.set_state(StateMenu.check_profiles)
         await state.update_data(queue=[])
-        await next_profile(message, state, bot, tg_user_id)  
+        await next_profile(message, state, bot, tg_user_id)
 
+    elif message.text == "Мой профиль":
+        status = f"\n\n💎 Premium до {me.premium_until:%d.%m.%Y}" if me.is_premium else ""
+        status += "\n⏸ Анкета скрыта" if not me.is_active else ""
+        media_list_ = await media_list(me_media)
+        media = build_media_group(media_list_)
+        await message.answer_media_group(media)
+        await message.answer(f"{me.name}, {me.age}, {me.city}\n{me.description or ''}{status}",
+                             reply_markup=menu_kb)
 
-    if message.text == "Мой профиль":
-        if message.from_user is None:
-            return
-        profile_text = await UserQueries.get_show_form(tg_user_id)
-        profile_media = await UserQueries.get_profile_media(tg_user_id)
-        if profile_media:
-            _media_list = await media_list(profile_media)
-            media_group = build_media_group(_media_list)
-            if media_group:
-                await message.answer_media_group(media_group)
-        if profile_text is not None:
-            name, age, city, description = profile_text
-            await message.answer(f"{name}, {age}, {city}\n{description}", reply_markup=menu_kb)
-
-
-    if message.text == "Настройки":
-        await message.answer(
-        "1. Купить Премиум\n"
-        "2. Написать в поддержку\n"
-        "3. Назад\n", reply_markup=settings_kb)
+    elif message.text == "Настройки":
         await state.set_state(StateMenu.settings)
+        await message.answer("Настройки:", reply_markup=settings_keyboard(me.is_active))
 
-
-    if message.text == "Заполнить анкету заново":
+    elif message.text == "Заполнить анкету заново":
         await message.answer("Выберите одно из:", reply_markup=anketa_kb)
         await state.set_state(StateMenu.anketa)
 
-
+    else:
+        await message.answer("Выбери действие кнопкой 👇", reply_markup=menu_kb)
