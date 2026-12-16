@@ -1,4 +1,5 @@
-from aiogram.fsm.state import StatesGroup, State
+from aiogram.fsm.state import State, StatesGroup
+
 
 class StateRegistration(StatesGroup):
     confirmation_registration = State()
@@ -10,7 +11,6 @@ class StateRegistration(StatesGroup):
     looking_for = State()
     media = State()
     confirm = State()
-
 
 
 class StateMenu(StatesGroup):
@@ -25,9 +25,12 @@ class StateMenu(StatesGroup):
     report_reason = State()
     confirm_delete = State()
 
+
 class StateEdit(StatesGroup):
-    edit_anketa = State()
-    edit_media = State()
+    edit_name = State()
+    edit_age = State()
+    edit_gender = State()
+    edit_city = State()
     edit_description = State()
-
-
+    edit_looking_for = State()
+    edit_media = State()

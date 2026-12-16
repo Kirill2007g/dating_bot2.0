@@ -1,153 +1,129 @@
 import asyncio
 import json
 import re
-from src.validation.text_filters import LINK_PATTERNS, SOCIAL_PATTERNS
 from collections.abc import Awaitable, Callable
 from typing import Any
-from src.redis_client import r
-from aiogram import BaseMiddleware
+
+from aiogram import BaseMiddleware, Bot
 from aiogram.filters import BaseFilter
-from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InputMediaPhoto, InputMediaVideo, Message, TelegramObject
-import redis.asyncio as aioredis
+from aiogram.types import InputMediaPhoto, InputMediaVideo, Message, TelegramObject
 
-from src.config import settings
 from src.db.db_queries import check_city_in_db, save_in_city_mapping
+from src.redis_client import r
+from src.validation.text_filters import LINK_PATTERNS, SOCIAL_PATTERNS
 from src.validation.validation_queries import validate_city_geopy
-from datetime import datetime, timezone
-dadata_api_key = settings.dadata_api_key.get_secret_value()
-dadata_secret_key = settings.dadata_secret_key.get_secret_value()
 
-
-
-
+MAX_MEDIA = 3
+MIN_AGE, MAX_AGE = 18, 99
+CITY_TTL = 60 * 60 * 24 * 30
+CITY_RE = re.compile(r"[^\W\d_]+(?:[ \-][^\W\d_]+)*")
+ALL_PATTERNS = (*LINK_PATTERNS, *SOCIAL_PATTERNS)
 
 
 class IsValidName(BaseFilter):
     async def __call__(self, message: Message) -> bool:
-        if not message.text:
-            return False
-        return message.text.isalpha() and len(message.text) <= 20
+        text = message.text
+        return bool(text) and text.isalpha() and len(text) <= 20
+
 
 class IsValidAge(BaseFilter):
     async def __call__(self, message: Message) -> bool:
-        if not message.text or not message.text.isdigit():
-            return False
-        age = int(message.text)
-        return age.is_integer() and 16 <= age <= 130
-
-class IsValidGender(BaseFilter): #Парни, Девушки, Без разницы
-    async def __call__(self, callback_query: CallbackQuery) -> bool:
-        if not callback_query.data:
-            return False
-        available_options = ["gender_male", "gender_female"]
-        return callback_query.data in available_options
+        text = message.text
+        return bool(text) and text.isdecimal() and MIN_AGE <= int(text) <= MAX_AGE
 
 
+async def resolve_city(text: str) -> str | None:
+    """Возвращает нормализованное название города или None.
+    Redis -> Postgres (city_mapping) -> Nominatim."""
+    city = text.strip()
+    if not city or len(city) > 100 or not CITY_RE.fullmatch(city):
+        return None
+    key = f"city:{city.lower()}"
+
+    cached = await r.get(key)
+    if cached:
+        return json.loads(cached)["resolved_name"]
+
+    name = await check_city_in_db(city)
+    if not name:
+        location = await validate_city_geopy(city)
+        if not location:
+            return None
+        name = location.raw.get("name") or location.address.split(",")[0]
+        await save_in_city_mapping(city, name)
+
+    await r.set(key, json.dumps({"resolved_name": name}), ex=CITY_TTL)
+    return name
 
 
 class IsValidCity(BaseFilter):
-    """Проверка города на валидность,
-    1. Смотрим в кеше(Redis)
-    2. Идём в бд если не нашли в кеше
-    3. Если нашли в бд записываем в кеш
-    4. Если не нашли то"""
-    async def __call__(self, message: Message) -> bool:
-        if message.text is None:
+    """Возвращает {"city_name": ...}, aiogram передаст это в хендлер как kwarg."""
+    async def __call__(self, message: Message):
+        if not message.text:
             return False
-        city = message.text.strip()
-        city_key = f"city:{city.lower()}"
-        cached_data = await r.get(city_key)
-        if cached_data:
-            result = json.loads(cached_data)
-            print("Город найден в Redis")
-            print(f"Нормальный вид: {result['resolved_name']}")
-            return True
-        else:
-            print("В Redis пусто, переходим к бд")
-            check_db = await check_city_in_db(city)
-            if check_db:
-                print("Сохраняем город в Redis")
-                await r.set(
-                    city_key, json.dumps(
-                        {"resolved_name": check_db}
-                    )
-                )
-                return True
-            else:
-                print("Город не найден Идем в geopy")
-                check_geopy = await validate_city_geopy(city)
-                if check_geopy:
-                    city_name = check_geopy.raw.get('name') or check_geopy.address.split(',')[0]
-                    await save_in_city_mapping(city, city_name)
-                    await r.set(
-                        city_key,
-                        json.dumps({
-                            "resolved_name": check_geopy.address
-                        }),
-                        ex=60*60*24*30
-                    )
-                    return True
-                else:
-                    print("Нигде ничего не нашли")
-                    return False
+        name = await resolve_city(message.text)
+        return {"city_name": name} if name else False
 
-ALL_PATTERNS = (*LINK_PATTERNS, *SOCIAL_PATTERNS)
 
 async def clean_text(text: str) -> str:
     for pattern in ALL_PATTERNS:
         text = pattern.sub("", text)
-    text = re.sub(r"[ \t]{2,}", " ", text)  # схлопываем двойные пробелы, переносы строк остаются
+    text = re.sub(r"[ \t]{2,}", " ", text)
     return text.strip()
 
 
 async def is_valid_description(message: Message) -> bool | str:
-        if not message.text:
-            return False
-        description = await clean_text(message.text)
-        if not description:
-            await message.answer("После удаления ссылок и соцсетей текст пустой, напиши о себе")
-            return False
-        if len(description) > 1000:
-            await message.answer("Вы превысили лимит в 1000 символов")
-            return False
-        return description
+    if not message.text:
+        await message.answer("Напиши описание текстом")
+        return False
+    description = await clean_text(message.text)
+    if not description:
+        await message.answer("После удаления ссылок и соцсетей текст пустой, напиши о себе")
+        return False
+    if len(description) > 1000:
+        await message.answer("Вы превысили лимит в 1000 символов")
+        return False
+    return description
 
 
-class IsValidLookingfor(BaseFilter):
-    async def __call__(self, callback_query: CallbackQuery) -> bool:
-        if not callback_query.data:
-            return False
-        available_options = ["looking_for_male", "looking_for_female", "looking_for_any"]
-        return callback_query.data in available_options
+def _normalize(item) -> tuple[str, str]:
+    if isinstance(item, dict):
+        kind, file_id = item.get("type") or item.get("media_type"), item["file_id"]
+    else:
+        kind, file_id = item.media_type, item.file_id
+    kind = str(getattr(kind, "value", kind)).lower()
+    return ("circle" if kind == "video_note" else kind), file_id
 
-def build_media_group(media_list: list) -> list:
-    result = []
-    for item in media_list:
-        if isinstance(item, dict):
-            m_type = item.get("type") or item.get("media_type")
-            f_id = item.get("file_id")
-        else:
-            m_type = item.media_type.value if hasattr(item.media_type, 'value') else item.media_type
-            f_id = item.file_id
-        if m_type:
-            m_type = m_type.lower()
-        if m_type in ("photo", "photo"):
-            result.append(InputMediaPhoto(media=f_id))
-        elif m_type in ("video", "video_note", "circle"):
-            result.append(InputMediaVideo(media=f_id))
 
-    return result
+async def send_media(bot: Bot, chat_id: int, items: list) -> None:
+    """Фото/видео: одно отдельным сообщением, 2+ альбомом. Кружки всегда отдельно
+    (в альбомах они не поддерживаются, а альбом из 1 элемента Telegram отклоняет)."""
+    normalized = [_normalize(i) for i in items]
+    album = [(k, f) for k, f in normalized if k in ("photo", "video")][:10]
+    if len(album) == 1:
+        kind, file_id = album[0]
+        await (bot.send_photo if kind == "photo" else bot.send_video)(chat_id, file_id)
+    elif album:
+        await bot.send_media_group(chat_id, [
+            InputMediaPhoto(media=f) if k == "photo" else InputMediaVideo(media=f)
+            for k, f in album
+        ])
+    for kind, file_id in normalized:
+        if kind == "circle":
+            await bot.send_video_note(chat_id, file_id)
+
 
 class AlbumMiddleware(BaseMiddleware):
     def __init__(self, latency: float = 0.2):
         self.latency = latency
         self.album_data: dict[str, list[Message]] = {}
+
     async def __call__(
         self,
         handler: Callable[[Message, dict[str, Any]], Awaitable[Any]],
         event: Message,
-        data: dict[str, Any]) -> Any:
+        data: dict[str, Any],
+    ) -> Any:
         if not isinstance(event, Message):
             return await handler(event, data)
 
@@ -165,106 +141,29 @@ class AlbumMiddleware(BaseMiddleware):
             album_messages = self.album_data.pop(event.media_group_id)
             data["user_media"] = self._extract_media(album_messages)
         return await handler(event, data)
+
     @staticmethod
     def _extract_media(messages: list[Message]) -> list[dict]:
         user_media = []
         for msg in messages:
             if msg.photo:
-                photo = msg.photo[-1]
-                user_media.append({"media_type": "PHOTO", "file_id": photo.file_id})
+                user_media.append({"media_type": "PHOTO", "file_id": msg.photo[-1].file_id})
             elif msg.video:
                 user_media.append({"media_type": "VIDEO", "file_id": msg.video.file_id})
             elif msg.video_note:
                 user_media.append({"media_type": "VIDEO_NOTE", "file_id": msg.video_note.file_id})
-        print(user_media)
         return user_media
 
 
 class UserIdMiddleware(BaseMiddleware):
     async def __call__(
-            self,
-            handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
-            event: TelegramObject,
-            data: dict[str, Any],
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
     ) -> Any:
         user = data.get("event_from_user")
         if user is None:
             return
         data["tg_user_id"] = user.id
         return await handler(event, data)
-
-
-async def media_list(profile_media):
-    return [
-            {"type": m.media_type.value, "file_id": m.file_id}
-            for m in profile_media
-        ]
-
-
-class IsSingleEdit(BaseFilter):
-    async def __call__(self, event: TelegramObject, state: FSMContext) -> bool:
-        data = await state.get_data()
-        return bool(data.get("is_single_edit", False))
-
-
-import logging
-
-class JSONFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord) -> str:
-        log_data = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, tz=timezone.utc
-            ).isoformat(),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-            "user_id": getattr(record, "user_id", None),
-            "text": getattr(record, 'text', None)
-        }
-
-
-        if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
-
-        return json.dumps(log_data, ensure_ascii=False, default=str)
-
-
-logger = logging.getLogger("LoggingMiddleware")
-logger.setLevel(logging.DEBUG)
-
-file_handler = logging.FileHandler(
-    "D:\Data\Dev\Projects\logs.txt", encoding="utf-8", mode="a"
-)
-file_handler.setLevel(logging.DEBUG)
-file_handler.setFormatter(JSONFormatter())
-logger.addHandler(file_handler)
-
-
-class LoggingMiddleware(BaseMiddleware):
-    async def __call__(
-        self,
-        handler: Callable[[Message, dict[str, Any]], Awaitable[Any]],
-        event: Message,
-        data: dict[str, Any],
-    ) -> Any:
-        if event.from_user is not None:
-            tg_id = event.from_user.id
-            state = data.get('state', None)
-            action = 1
-            fsm_storage = data.get('fsm_storage')
-            user_id = data.get('user_id')
-            print(f" state {(state)}, fsm_storage {(fsm_storage)}, user_id: {user_id}")
-            print(list(data))
-            logger.debug(
-                "incomning message",
-                extra={
-                    "user_id": event.from_user.id,
-                    "text": event.text
-                },
-            )
-
-
-        #Before
-        result = await handler(event, data)
-        #After
-        return result

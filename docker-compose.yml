@@ -28,6 +28,14 @@ services:
     ports:
       - 6379:6379
     restart: unless-stopped
+  bot:
+    build: .
+    restart: always
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:simplepass123@postgres:5432/dating_bot_tg
+      REDIS_URL: redis://redis:6379/0
+    depends_on: [postgres, redis]
 
       
 volumes:

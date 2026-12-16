@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from src.db.database import async_session
 from src.db.models import Report
 
-REPORT_BAN_THRESHOLD = 3
+REPORT_BAN_THRESHOLD = 5
 
 class ReportQueries:
     @classmethod

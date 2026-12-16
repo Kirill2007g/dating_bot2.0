@@ -48,7 +48,6 @@ async def settings_premium(message, state: FSMContext):
     )
 
 PREMIUM_PLANS = {
-    "Тест • ⭐️ 1": (1, 1),
     "2 дня • ⭐ 150": (2, 150),
     "10 дней • ⭐ 350": (10, 350),
     "30 дней • ⭐ 500": (30, 500),
@@ -110,16 +109,14 @@ async def process_successful_payment(message: Message, bot: Bot):
         pass
 
 @router.message(StateMenu.settings, F.text == "Написать в поддержку")
-async def settings_support(message, state: FSMContext):
-    await message.answer(
-        "Если у вас возникли вопросы или проблемы, вы можете связаться с нашей поддержкой. "
-        "Пожалуйста, опишите вашу проблему или вопрос, и мы постараемся помочь вам как можно скорее.\n"
-        "\n"
-        "Вы можете написать на:\n")
-    await message.answer(
-        "Telegram: @YourSupportUsername\n"
-        "Email: supportdatingapp@gmail.com\n")
-    
+async def settings_support(message: Message):
+    await message.answer("Если возникли вопросы или проблемы, напиши на supportdatingapp@gmail.com")
+
+
+@router.message(Command("paysupport"))
+async def paysupport(message: Message):
+    await message.answer("Вопросы по оплате и возврату Premium: supportdatingapp@gmail.com\n"
+                         "Укажи свой Telegram ID и время платежа.")
 
 @router.message(StateMenu.settings, F.text == "Назад")
 async def settings_back(message, state: FSMContext):

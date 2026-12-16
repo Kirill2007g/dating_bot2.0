@@ -1,37 +1,28 @@
-from src.db.db_queries import UserQueries, get_all_seen_ids, get_profiles_limit, add_to_seen_ids_table
-from src.validation.validation import build_media_group, media_list
-from src.db.actionqueries import ActionQueries
-from aiogram.types import Message, CallbackQuery
+import logging
+from datetime import datetime, timezone
+from html import escape
+from typing import Optional
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State
-from typing import Optional, Any
-from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
-from src.keyboards import check_profiles_kb
-from src.states import StateMenu
-
-from html import escape
-import logging
-from aiogram import Bot
-from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest, TelegramAPIError
-from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, InputMediaPhoto, InputMediaVideo
-from src.db.models import User, MediaType, ReactionType
-from src.db.db_queries import UserQueries, get_profiles_limit
-from src.db.actionqueries import ActionQueries
-from src.keyboards import check_profiles_kb, likes_prompt_kb, menu_kb
-from src.states import StateMenu
-from datetime import datetime, timezone
-from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
-from src.redis_client import r
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
+
+from src.db.actionqueries import ActionQueries
+from src.db.db_queries import UserQueries, get_profiles_limit
+from src.db.models import ReactionType, User
 from src.keyboards import check_profiles_kb, likes_prompt_kb, menu_kb
+from src.redis_client import r
+from src.states import StateMenu
+from src.validation.validation import send_media
 
 FREE_LIKES_PER_DAY = 30
-
+LIKE_NOTIFY_COOLDOWN = 300  # сек между уведомлениями о лайках одному пользователю
 
 log = logging.getLogger(__name__)
-NOTIFY_ERRORS = (TelegramForbiddenError, TelegramBadRequest)   
-
+NOTIFY_ERRORS = (TelegramForbiddenError, TelegramBadRequest)
 
 
 async def custom_switch(
@@ -41,10 +32,9 @@ async def custom_switch(
         text: str,
         reply_markup: Optional[InlineKeyboardMarkup | ReplyKeyboardMarkup] = None,
         **data
-        ):
+):
     if data:
         await self.update_data(**data)
-
     await self.set_state(next_state)
     target = event if isinstance(event, Message) else event.message
     if target:
@@ -52,7 +42,10 @@ async def custom_switch(
     if isinstance(event, CallbackQuery):
         await event.answer()
 
+
 FSMContext.switch = custom_switch
+
+
 async def like_limit_reached(tg_id: int) -> bool:
     """Счётчик лайков за сутки (только для не-премиум). Вызывать перед лайком."""
     key = f"likes:{tg_id}:{datetime.now(timezone.utc):%Y%m%d}"
@@ -60,6 +53,7 @@ async def like_limit_reached(tg_id: int) -> bool:
     if n == 1:
         await r.expire(key, 90_000)
     return n > FREE_LIKES_PER_DAY
+
 
 async def likes_gate(message: Message, state: FSMContext, me: User) -> bool:
     """True, если есть непросмотренные лайки: показали промпт, ленту не открываем."""
@@ -74,19 +68,9 @@ async def likes_gate(message: Message, state: FSMContext, me: User) -> bool:
     )
     return True
 
+
 async def send_profile(bot: Bot, chat_id: int, user: User, reply_markup=None, extra: str = ""):
-    pv = [m for m in user.media if m.media_type != MediaType.CIRCLE]
-    circles = [m for m in user.media if m.media_type == MediaType.CIRCLE]
-    if len(pv) == 1:
-        m = pv[0]
-        send = bot.send_photo if m.media_type == MediaType.PHOTO else bot.send_video
-        await send(chat_id, m.file_id)
-    elif len(pv) > 1:
-        group = [InputMediaPhoto(media=m.file_id) if m.media_type == MediaType.PHOTO
-                 else InputMediaVideo(media=m.file_id) for m in pv[:10]]
-        await bot.send_media_group(chat_id, group)
-    for m in circles:
-        await bot.send_video_note(chat_id, m.file_id)
+    await send_media(bot, chat_id, user.media)
     badge = "💎 " if user.is_premium else ""
     text = f"{badge}{escape(user.name)}, {user.age}, {escape(user.city)}\n{escape(user.description or '')}{extra}"
     await bot.send_message(chat_id, text, reply_markup=reply_markup, parse_mode="HTML")
@@ -145,6 +129,9 @@ async def notify_like(bot: Bot, state: FSMContext, to_user_id: int, with_message
                      key=StorageKey(bot_id=bot.id, chat_id=user.tg_id, user_id=user.tg_id))
     # не прерываем регистрацию, редактирование, ввод сообщения и уже открытый список лайков
     if await ctx.get_state() not in (None, StateMenu.menu.state, StateMenu.check_profiles.state):
+        return
+    # не чаще одного уведомления за cooldown, остальные лайки копятся и видны в likes_gate
+    if not await r.set(f"like_notify:{user.tg_id}", 1, nx=True, ex=LIKE_NOTIFY_COOLDOWN):
         return
     count = await ActionQueries.count_pending_likes(to_user_id)
     text = f"❤️ Ты кому-то понравился(ась)! Новых лайков: {count}"

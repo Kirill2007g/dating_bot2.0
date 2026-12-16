@@ -71,20 +71,24 @@ skip_kb = make_keyboard_repr(["Пропустить"], adjust=1)
 
 check_profiles_kb = make_keyboard_repr(["❤️", "👎", "💌", "🚩", "💤"], adjust=5)
 likes_kb = make_keyboard_repr(["❤️", "👎", "🚩", "💤"], adjust=4)
+
 likes_prompt_kb = make_keyboard_repr(["👀 Показать", "🙈 Не сейчас"], adjust=2)   
+
 cancel_kb = make_keyboard_repr(["Отмена"])
+
 confirm_delete_kb = make_keyboard_repr(["Да, удалить", "Отмена"], adjust=2)
+
 report_kb = make_keyboard_repr(
+    
     ["🔞 Неприличное", "🤖 Спам / реклама", "🎭 Фейк", "👶 Несовершеннолетний", "Другое", "Отмена"], adjust=2)
 
 menu_kb = make_keyboard_repr(
-    ["Смотреть анкеты", "Мой профиль", "Настройки", "Заполнить анкету заново"],
+    ["Смотреть анкеты", "Мой профиль", "Настройки", "Изменить анкету"],
     adjust=2)                      
 
 premium_kb = make_keyboard_repr(
-    ["Тест • ⭐️ 1", "2 дня • ⭐ 150", "10 дней • ⭐ 350",
+    ["2 дня • ⭐ 150", "10 дней • ⭐ 350",
      "30 дней • ⭐ 500", "90 дней • ⭐ 1000", "Назад"], adjust=1)
-
 def settings_keyboard(is_active: bool = True):
     return make_keyboard_repr(
         ["Купить Премиум",
